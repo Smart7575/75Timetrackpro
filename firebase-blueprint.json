@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user-specific settings and job profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "jobTitle": { "type": "string" },
+        "department": { "type": "string" },
+        "coreTasks": { "type": "array", "items": { "type": "string" } },
+        "additionalTasks": { "type": "array", "items": { "type": "string" } },
+        "targetPercentages": {
+          "type": "object",
+          "properties": {
+            "core": { "type": "number" },
+            "additional": { "type": "number" }
+          }
+        },
+        "language": { "type": "string", "enum": ["nl", "en"] },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] }
+      },
+      "required": ["uid", "email"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A project that tasks and time can be booked against.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "color": { "type": "string" },
+        "client": { "type": "string" },
+        "startDate": { "type": "string", "format": "date-time" },
+        "endDate": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["active", "paused", "closed"] },
+        "budgetHours": { "type": "number" }
+      },
+      "required": ["id", "ownerId", "name", "status"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "A specific activity within a project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "type": "string", "enum": ["core", "additional", "non-productive"] },
+        "estimatedDuration": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "in-progress", "completed"] },
+        "labels": { "type": "array", "items": { "type": "string" } },
+        "coreSubTaskId": { "type": "string" }
+      },
+      "required": ["id", "projectId", "ownerId", "name", "type", "status"]
+    },
+    "CoreTask": {
+      "title": "Core Task",
+      "description": "A high-level core task for the user's job profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "color": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "name"]
+    },
+    "CoreSubTask": {
+      "title": "Core Subtask",
+      "description": "A subtask belonging to a core task.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "coreTaskId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "coreTaskId", "name"]
+    },
+    "TimeRegistration": {
+      "title": "Time Registration",
+      "description": "A record of time spent on an activity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "activityId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "duration": { "type": "number" },
+        "classification": { "type": "string", "enum": ["core", "additional", "non-productive"] },
+        "notes": { "type": "string" },
+        "type": { "type": "string", "enum": ["timer", "manual", "agenda"] },
+        "coreSubTaskId": { "type": "string" },
+        "coreTaskId": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "projectId", "activityId", "date", "duration", "classification"]
+    },
+    "AgendaEvent": {
+      "title": "Agenda Event",
+      "description": "A planned event in the user's calendar.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "projectId": { "type": "string" },
+        "activityId": { "type": "string" },
+        "isConfirmed": { "type": "boolean" },
+        "isRecurring": { "type": "boolean" }
+      },
+      "required": ["id", "ownerId", "title", "date", "startTime", "endTime"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "UserProfile",
+      "description": "User profile documents."
+    },
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Project documents."
+    },
+    "/coreTasks/{coreTaskId}": {
+      "schema": "CoreTask",
+      "description": "Core task documents."
+    },
+    "/coreSubTasks/{coreSubTaskId}": {
+      "schema": "CoreSubTask",
+      "description": "Core subtask documents."
+    },
+    "/activities/{activityId}": {
+      "schema": "Activity",
+      "description": "Activity documents."
+    },
+    "/timeRegistrations/{regId}": {
+      "schema": "TimeRegistration",
+      "description": "Time registration records."
+    },
+    "/agendaEvents/{eventId}": {
+      "schema": "AgendaEvent",
+      "description": "Calendar events."
+    }
+  }
+}

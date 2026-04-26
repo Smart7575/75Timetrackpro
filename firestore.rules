@@ -1,0 +1,252 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required)
+    //   - displayName: string
+    //   - email: string (required, email format)
+    //   - jobTitle: string
+    //   - department: string
+    //   - coreTasks: list of strings
+    //   - additionalTasks: list of strings
+    //   - targetPercentages: map { core: number, additional: number }
+    //   - language: string (nl/en)
+    //   - theme: string (light/dark/system)
+    //
+    // Collection: projects
+    // Document ID: {projectId}
+    // Fields:
+    //   - id: string (required)
+    //   - ownerId: string (required)
+    //   - name: string (required)
+    //   - description: string
+    //   - color: string
+    //   - client: string
+    //   - startDate: timestamp
+    //   - endDate: timestamp
+    //   - status: string (active/paused/closed)
+    //   - budgetHours: number
+    //
+    // Collection: coreTasks
+    // Document ID: {coreTaskId}
+    // Fields:
+    //   - id: string (required)
+    //   - ownerId: string (required)
+    //   - name: string (required)
+    //   - description: string
+    //   - color: string
+    //
+    // Collection: coreSubTasks
+    // Document ID: {coreSubTaskId}
+    // Fields:
+    //   - id: string (required)
+    //   - ownerId: string (required)
+    //   - coreTaskId: string (required)
+    //   - name: string (required)
+    //   - description: string
+    //
+    // Collection: activities
+    // Document ID: {activityId}
+    // Fields:
+    //   - id: string (required)
+    //   - projectId: string (required)
+    //   - ownerId: string (required)
+    //   - name: string (required)
+    //   - description: string
+    //   - type: string (core/additional/non-productive)
+    //   - estimatedDuration: number
+    //   - status: string (open/in-progress/completed)
+    //   - labels: list of strings
+    //   - coreSubTaskId: string
+    //
+    // Collection: timeRegistrations
+    // Document ID: {regId}
+    // Fields:
+    //   - id: string (required)
+    //   - ownerId: string (required)
+    //   - projectId: string (required)
+    //   - activityId: string (required)
+    //   - date: timestamp (required)
+    //   - startTime: timestamp
+    //   - endTime: timestamp
+    //   - duration: number (required)
+    //   - classification: string (required)
+    //   - notes: string
+    //   - type: string (timer/manual/agenda)
+    //   - coreSubTaskId: string
+    //   - coreTaskId: string
+    //
+    // Collection: agendaEvents
+    // Document ID: {eventId}
+    // Fields:
+    //   - id: string (required)
+    //   - ownerId: string (required)
+    //   - title: string (required)
+    //   - description: string
+    //   - date: timestamp (required)
+    //   - startTime: timestamp (required)
+    //   - endTime: timestamp (required)
+    //   - projectId: string
+    //   - activityId: string
+    //   - isConfirmed: bool
+    //   - isRecurring: bool
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && 
+        (resource != null && 'ownerId' in resource.data && request.auth.uid == resource.data.ownerId);
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+          (request.auth.token.email.matches("(?i)smartinali75@gmail.com") && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             (!('displayName' in data) || isValidString(data.displayName, 100)) &&
+             (!('jobTitle' in data) || isValidString(data.jobTitle, 100)) &&
+             (!('department' in data) || isValidString(data.department, 100));
+    }
+
+    function isValidProject(data) {
+      return hasRequiredFields(['id', 'ownerId', 'name', 'status']) &&
+             data.ownerId == request.auth.uid &&
+             isValidString(data.name, 100) &&
+             data.status in ['active', 'paused', 'closed'];
+    }
+
+    function isValidCoreTask(data) {
+      return hasRequiredFields(['id', 'ownerId', 'name']) &&
+             data.ownerId == request.auth.uid &&
+             isValidString(data.name, 100);
+    }
+
+    function isValidCoreSubTask(data) {
+      return hasRequiredFields(['id', 'ownerId', 'coreTaskId', 'name']) &&
+             data.ownerId == request.auth.uid &&
+             isValidString(data.name, 100);
+    }
+
+    function isValidActivity(data) {
+      return hasRequiredFields(['id', 'projectId', 'ownerId', 'name', 'type', 'status']) &&
+             data.ownerId == request.auth.uid &&
+             isValidString(data.name, 100) &&
+             data.type in ['core', 'additional', 'non-productive'] &&
+             data.status in ['open', 'in-progress', 'completed'];
+    }
+
+    function isValidTimeRegistration(data) {
+      return hasRequiredFields(['id', 'ownerId', 'projectId', 'activityId', 'date', 'duration', 'classification']) &&
+             data.ownerId == request.auth.uid &&
+             data.duration is number && data.duration >= 0 &&
+             data.classification in ['core', 'additional', 'non-productive'];
+    }
+
+    function isValidAgendaEvent(data) {
+      return hasRequiredFields(['id', 'ownerId', 'title', 'date', 'startTime', 'endTime']) &&
+             data.ownerId == request.auth.uid &&
+             isValidString(data.title, 100);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && isValidUser(request.resource.data);
+      allow update: if isOwner(uid) && isValidUser(request.resource.data);
+    }
+
+    match /projects/{projectId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidProject(request.resource.data);
+      allow update: if isDocOwner() && isValidProject(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /coreTasks/{coreTaskId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidCoreTask(request.resource.data);
+      allow update: if isDocOwner() && isValidCoreTask(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /coreSubTasks/{coreSubTaskId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidCoreSubTask(request.resource.data);
+      allow update: if isDocOwner() && isValidCoreSubTask(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /activities/{activityId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidActivity(request.resource.data);
+      allow update: if isDocOwner() && isValidActivity(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /timeRegistrations/{regId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidTimeRegistration(request.resource.data);
+      allow update: if isDocOwner() && isValidTimeRegistration(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /agendaEvents/{eventId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidAgendaEvent(request.resource.data);
+      allow update: if isDocOwner() && isValidAgendaEvent(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
